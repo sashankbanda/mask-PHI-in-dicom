@@ -160,8 +160,10 @@ LINE_TOLERANCE = 15  # Pixels - vertical tolerance for "same line" detection
 
 # Inpainting settings
 INPAINT_METHOD = 'ns'  # 'telea' or 'ns' (Navier-Stokes) - 'ns' generally gives better results
-INPAINT_RADIUS = 5  # Larger radius for better inpainting quality
-INPAINT_ITERATIONS = 2  # Number of inpainting passes for better quality
+INPAINT_RADIUS = 3  # Smaller radius to preserve medical scan data
+INPAINT_ITERATIONS = 1  # Single iteration to minimize interference
+USE_PRECISE_TEXT_MASK = True  # Only mask actual text pixels, not entire bounding boxes
+TEXT_PIXEL_THRESHOLD = 0.3  # Threshold for detecting text pixels (0-1, lower = more sensitive)
 
 # Processing settings
 PROCESS_ALL_FRAMES = True  # For multi-frame DICOMs

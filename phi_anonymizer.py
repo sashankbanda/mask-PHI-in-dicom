@@ -191,8 +191,16 @@ class DICOMPHIAnonymizer:
         logger.info(f"Found {len(phi_detections)} PHI text region(s)")
         
         # Create mask on original image (bbox coordinates are the same regardless of detection method)
-        mask = self.mask_creator.create_mask_from_detections(image.shape, phi_detections)
-        mask = self.mask_creator.refine_mask(mask, image)
+        # Use precise text pixel detection to preserve medical scan data
+        use_precise = config.USE_PRECISE_TEXT_MASK
+        mask = self.mask_creator.create_mask_from_detections(
+            image.shape, 
+            phi_detections,
+            image=image if use_precise else None,
+            use_precise=use_precise,
+            text_threshold=config.TEXT_PIXEL_THRESHOLD
+        )
+        mask = self.mask_creator.refine_mask(mask, image, is_precise=use_precise)
         
         # Check if mask is empty
         if np.sum(mask > 0) == 0:
