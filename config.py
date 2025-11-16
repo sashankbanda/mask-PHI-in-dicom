@@ -171,3 +171,7 @@ CLEANUP_SENSITIVITY = 0.15  # Sensitivity for detecting remaining text (0-1, low
 PROCESS_ALL_FRAMES = True  # For multi-frame DICOMs
 VERBOSE = True  # Print progress messages
 
+# Debug settings
+DEBUG_MODE = True  # If True, generates preview images showing detected text
+DEBUG_OUTPUT_FOLDER = "output_previews"  # Folder for debug preview images
+

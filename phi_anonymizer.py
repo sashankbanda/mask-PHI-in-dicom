@@ -13,6 +13,7 @@ from dicom_utils import read_dicom, save_dicom, normalize_to_uint8
 from text_detector import TextDetector
 from mask_creator import MaskCreator
 from inpainter import Inpainter
+from debug_visualizer import DebugVisualizer
 import config
 
 # Setup logging
@@ -62,6 +63,12 @@ class DICOMPHIAnonymizer:
             config.INPAINT_ITERATIONS
         )
         
+        # Initialize debug visualizer if enabled
+        self.debug_visualizer = None
+        if config.DEBUG_MODE:
+            self.debug_visualizer = DebugVisualizer(config.DEBUG_OUTPUT_FOLDER)
+            logger.info(f"Debug mode enabled - previews will be saved to {config.DEBUG_OUTPUT_FOLDER}")
+        
         logger.info("DICOM PHI Anonymizer initialized successfully")
     
     def process_dicom(self, input_path: str, output_path: str) -> bool:
@@ -95,15 +102,18 @@ class DICOMPHIAnonymizer:
                     if config.PROCESS_ALL_FRAMES and num_frames > 1:
                         logger.info(f"Processing multi-frame DICOM with {num_frames} frames (h, w, frames format)")
                         processed_frames = []
+                        input_name = Path(input_path).stem
                         for frame_idx in range(num_frames):
                             frame = pixel_array_uint8[:, :, frame_idx]
-                            processed_frame = self._process_single_frame(frame)
+                            frame_name = f"{input_name}_frame_{frame_idx}" if config.DEBUG_MODE else ""
+                            processed_frame = self._process_single_frame(frame, frame_name)
                             processed_frames.append(processed_frame)
                         pixel_array_processed = np.stack(processed_frames, axis=2)
                     else:
                         # Single frame or process first only
                         frame = pixel_array_uint8[:, :, 0] if num_frames > 1 else pixel_array_uint8
-                        pixel_array_processed = self._process_single_frame(frame)
+                        frame_name = Path(input_path).stem if config.DEBUG_MODE else ""
+                        pixel_array_processed = self._process_single_frame(frame, frame_name)
                         if num_frames > 1:
                             pixel_array_processed = np.stack([pixel_array_processed] * num_frames, axis=2)
                 elif pixel_array_uint8.shape[0] > pixel_array_uint8.shape[2]:
@@ -112,20 +122,24 @@ class DICOMPHIAnonymizer:
                     if config.PROCESS_ALL_FRAMES and num_frames > 1:
                         logger.info(f"Processing multi-frame DICOM with {num_frames} frames (frames, h, w format)")
                         processed_frames = []
+                        input_name = Path(input_path).stem
                         for frame_idx in range(num_frames):
                             frame = pixel_array_uint8[frame_idx, :, :]
-                            processed_frame = self._process_single_frame(frame)
+                            frame_name = f"{input_name}_frame_{frame_idx}" if config.DEBUG_MODE else ""
+                            processed_frame = self._process_single_frame(frame, frame_name)
                             processed_frames.append(processed_frame)
                         pixel_array_processed = np.stack(processed_frames, axis=0)
                     else:
                         # Single frame or process first only
                         frame = pixel_array_uint8[0, :, :] if num_frames > 1 else pixel_array_uint8[0, :, :]
-                        pixel_array_processed = self._process_single_frame(frame)
+                        frame_name = Path(input_path).stem if config.DEBUG_MODE else ""
+                        pixel_array_processed = self._process_single_frame(frame, frame_name)
                         if num_frames > 1:
                             pixel_array_processed = np.stack([pixel_array_processed] * num_frames, axis=0)
                 else:
                     # Ambiguous - treat as single frame
-                    pixel_array_processed = self._process_single_frame(pixel_array_uint8)
+                    frame_name = Path(input_path).stem if config.DEBUG_MODE else ""
+                    pixel_array_processed = self._process_single_frame(pixel_array_uint8, frame_name)
             elif len(pixel_array_uint8.shape) == 4:
                 # Color multi-frame: (frames, h, w, samples) or (h, w, frames, samples)
                 logger.warning("4D DICOM detected (likely color multi-frame). Processing first frame only.")
@@ -138,10 +152,12 @@ class DICOMPHIAnonymizer:
                 # Convert to grayscale for processing
                 if frame.shape[2] == 3:
                     frame = cv2.cvtColor(frame, cv2.COLOR_RGB2GRAY)
-                pixel_array_processed = self._process_single_frame(frame)
+                frame_name = Path(input_path).stem if config.DEBUG_MODE else ""
+                pixel_array_processed = self._process_single_frame(frame, frame_name)
             else:
                 # Single frame (2D)
-                pixel_array_processed = self._process_single_frame(pixel_array_uint8)
+                frame_name = Path(input_path).stem if config.DEBUG_MODE else ""
+                pixel_array_processed = self._process_single_frame(pixel_array_uint8, frame_name)
             
             # Save anonymized DICOM
             save_dicom(
@@ -161,7 +177,7 @@ class DICOMPHIAnonymizer:
             logger.error(f"Error processing {input_path}: {str(e)}", exc_info=True)
             return False
     
-    def _process_single_frame(self, image: np.ndarray) -> np.ndarray:
+    def _process_single_frame(self, image: np.ndarray, frame_name: str = "") -> np.ndarray:
         """
         Process a single frame/image.
         Uses dual-pass detection: tries original, then inverted if needed for better OCR.
@@ -211,6 +227,7 @@ class DICOMPHIAnonymizer:
         inpainted = self.inpainter.inpaint(image, mask)
         
         # Post-process to remove any remaining text traces
+        remaining_text_mask = None
         if config.CLEANUP_REMAINING_TEXT:
             remaining_text_mask = self.mask_creator.detect_remaining_text(
                 inpainted, mask, config.CLEANUP_SENSITIVITY
@@ -220,6 +237,21 @@ class DICOMPHIAnonymizer:
                 logger.info(f"Found {np.sum(remaining_text_mask > 0)} remaining text pixels, cleaning up...")
                 # Inpaint remaining text with very conservative settings
                 inpainted = self.inpainter.inpaint(inpainted, remaining_text_mask)
+        
+        # Generate debug previews if enabled
+        if config.DEBUG_MODE and self.debug_visualizer is not None:
+            # Combine original mask with remaining text mask for visualization
+            combined_mask = mask.copy()
+            if remaining_text_mask is not None and np.sum(remaining_text_mask > 0) > 0:
+                combined_mask = np.maximum(combined_mask, remaining_text_mask)
+            
+            self.debug_visualizer.create_preview_images(
+                image,
+                phi_detections,
+                combined_mask,
+                inpainted,
+                frame_name
+            )
         
         return inpainted
     
