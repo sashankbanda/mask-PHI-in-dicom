@@ -179,7 +179,9 @@ class DICOMPHIAnonymizer:
             image, 
             try_inverted=config.USE_DUAL_PASS_DETECTION,
             detect_nearby=config.DETECT_ALL_TEXT_NEAR_PHI,
-            nearby_distance=config.NEARBY_TEXT_DISTANCE
+            nearby_distance=config.NEARBY_TEXT_DISTANCE,
+            detect_same_line=config.DETECT_SAME_LINE_TEXT,
+            line_tolerance=config.LINE_TOLERANCE
         )
         
         if not phi_detections:

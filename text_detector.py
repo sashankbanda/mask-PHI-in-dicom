@@ -92,7 +92,8 @@ class TextDetector:
         return False
     
     def find_phi_text_regions(self, image: np.ndarray, try_inverted: bool = True, 
-                             detect_nearby: bool = True, nearby_distance: int = 50) -> List[Dict]:
+                             detect_nearby: bool = True, nearby_distance: int = 50,
+                             detect_same_line: bool = True, line_tolerance: int = 15) -> List[Dict]:
         """
         Find all text regions that are PHI-related.
         Uses dual-pass detection: tries original image first, then inverted if needed.
@@ -168,7 +169,7 @@ class TextDetector:
         
         # If enabled, also detect all text near PHI labels (to catch values like "Salley Roussos")
         if detect_nearby and len(all_phi_detections) > 0:
-            # Get all text detections (not just PHI-related)
+            # Get all text detections (not just PHI-related) with very low threshold
             all_text_detections = self.detect_text(image)
             if try_inverted:
                 all_text_detections_inv = self.detect_text(255 - image)
@@ -178,6 +179,12 @@ class TextDetector:
             nearby_detections = self._find_nearby_text(all_phi_detections, all_text_detections, nearby_distance)
             all_phi_detections.extend(nearby_detections)
             logger.info(f"Found {len(nearby_detections)} additional text regions near PHI labels")
+            
+            # If enabled, also detect all text on the same line/row as PHI labels
+            if detect_same_line:
+                same_line_detections = self._find_same_line_text(all_phi_detections, all_text_detections, line_tolerance)
+                all_phi_detections.extend(same_line_detections)
+                logger.info(f"Found {len(same_line_detections)} additional text regions on same line as PHI labels")
         
         # Return all detections
         for detection in all_phi_detections:
@@ -255,6 +262,52 @@ class TextDetector:
         xs = [p[0] for p in bbox]
         ys = [p[1] for p in bbox]
         return (int(sum(xs) / len(xs)), int(sum(ys) / len(ys)))
+    
+    def _get_bbox_bounds(self, bbox: List[Tuple[int, int]]) -> Tuple[int, int, int, int]:
+        """Get bounding box bounds (x_min, x_max, y_min, y_max)."""
+        xs = [p[0] for p in bbox]
+        ys = [p[1] for p in bbox]
+        return (int(min(xs)), int(max(xs)), int(min(ys)), int(max(ys)))
+    
+    def _find_same_line_text(self, phi_detections: List[Dict], all_detections: List[Dict], 
+                             line_tolerance: int) -> List[Dict]:
+        """Find all text detections on the same line/row as PHI labels."""
+        same_line = []
+        
+        for phi_det in phi_detections:
+            phi_x_min, phi_x_max, phi_y_min, phi_y_max = self._get_bbox_bounds(phi_det['bbox'])
+            phi_y_center = (phi_y_min + phi_y_max) / 2
+            
+            for det in all_detections:
+                # Skip if already in PHI detections
+                if det in phi_detections:
+                    continue
+                
+                # Skip if it's already PHI-related
+                if self.is_phi_related(det['text']):
+                    continue
+                
+                det_x_min, det_x_max, det_y_min, det_y_max = self._get_bbox_bounds(det['bbox'])
+                det_y_center = (det_y_min + det_y_max) / 2
+                
+                # Check if on same line (vertical alignment within tolerance)
+                if abs(phi_y_center - det_y_center) <= line_tolerance:
+                    # Also check if horizontally near (within reasonable distance)
+                    # Text on same line should be within a reasonable horizontal distance
+                    if (det_x_max >= phi_x_min - 200 and det_x_min <= phi_x_max + 200):
+                        same_line.append(det)
+                        logger.debug(f"Found same-line text: '{det['text']}' (y-diff: {abs(phi_y_center - det_y_center):.1f}px)")
+        
+        # Remove duplicates
+        unique_same_line = []
+        seen_bboxes = set()
+        for det in same_line:
+            bbox_key = tuple(sorted([(int(p[0]), int(p[1])) for p in det['bbox']]))
+            if bbox_key not in seen_bboxes:
+                seen_bboxes.add(bbox_key)
+                unique_same_line.append(det)
+        
+        return unique_same_line
     
     def expand_bbox(self, bbox: List[Tuple[int, int]], expansion: int) -> List[Tuple[int, int]]:
         """

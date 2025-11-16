@@ -150,11 +150,13 @@ OCR_LANGUAGES = ['en']  # Add more languages if needed
 OCR_GPU = False  # Set to True if you have GPU support
 
 # Text detection settings
-TEXT_CONFIDENCE_THRESHOLD = 0.3  # Lower threshold for better detection of faint text
-TEXT_EXPANSION_PIXELS = 5  # More expansion to ensure full text coverage
+TEXT_CONFIDENCE_THRESHOLD = 0.2  # Very low threshold to catch faint/partial text
+TEXT_EXPANSION_PIXELS = 8  # More expansion to ensure full text coverage
 USE_DUAL_PASS_DETECTION = True  # Try inverted image if original gives poor results
 DETECT_ALL_TEXT_NEAR_PHI = True  # Detect all text near PHI labels, not just labeled text
-NEARBY_TEXT_DISTANCE = 50  # Pixels - detect text within this distance of PHI labels
+NEARBY_TEXT_DISTANCE = 100  # Pixels - detect text within this distance of PHI labels
+DETECT_SAME_LINE_TEXT = True  # Detect all text on the same line/row as PHI labels
+LINE_TOLERANCE = 15  # Pixels - vertical tolerance for "same line" detection
 
 # Inpainting settings
 INPAINT_METHOD = 'ns'  # 'telea' or 'ns' (Navier-Stokes) - 'ns' generally gives better results
