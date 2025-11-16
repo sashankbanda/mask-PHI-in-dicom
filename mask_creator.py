@@ -184,46 +184,57 @@ class MaskCreator:
             if roi.size == 0:
                 continue
             
-            # Detect text pixels within this region
-            # Text typically has high contrast edges
-            # Method 1: Use edge detection
+            # Detect text pixels within this region using multiple methods
             roi_uint8 = (roi * 255).astype(np.uint8)
-            edges = cv2.Canny(roi_uint8, 50, 150)
             
-            # Method 2: Detect high contrast regions (text is usually darker or lighter than background)
-            # Calculate local contrast
+            # Method 1: Adaptive thresholding - better for varying backgrounds
+            adaptive_thresh = cv2.adaptiveThreshold(
+                roi_uint8, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, 
+                cv2.THRESH_BINARY_INV, 11, 2
+            )
+            
+            # Method 2: Edge detection with lower thresholds for faint text
+            edges = cv2.Canny(roi_uint8, 30, 100)  # Lower thresholds for sensitivity
+            
+            # Method 3: Local contrast and variance analysis
             kernel_size = 5
             kernel = np.ones((kernel_size, kernel_size), np.float32) / (kernel_size * kernel_size)
             local_mean = cv2.filter2D(roi, -1, kernel)
             local_contrast = np.abs(roi - local_mean)
-            
-            # Method 3: Detect pixels that are significantly different from local background
-            # Text pixels have high local variance
             local_variance = cv2.filter2D((roi - local_mean)**2, -1, kernel)
             
-            # Combine methods: text pixels have edges AND high local variance
             # Normalize variance
             if local_variance.max() > 0:
                 variance_norm = local_variance / local_variance.max()
             else:
                 variance_norm = local_variance
             
-            # Create text pixel mask for this region
-            # Text pixels: have edges AND high variance
+            # Method 4: Gradient magnitude (text has strong gradients)
+            grad_x = cv2.Sobel(roi_uint8, cv2.CV_64F, 1, 0, ksize=3)
+            grad_y = cv2.Sobel(roi_uint8, cv2.CV_64F, 0, 1, ksize=3)
+            gradient_magnitude = np.sqrt(grad_x**2 + grad_y**2)
+            gradient_norm = gradient_magnitude / gradient_magnitude.max() if gradient_magnitude.max() > 0 else gradient_magnitude
+            
+            # Combine all methods with lower thresholds for better detection
             edges_binary = (edges > 0).astype(np.float32)
-            variance_binary = (variance_norm > text_threshold).astype(np.float32)
+            variance_binary = (variance_norm > text_threshold * 0.7).astype(np.float32)  # More sensitive
+            contrast_binary = (local_contrast > text_threshold * 0.7).astype(np.float32)  # More sensitive
+            gradient_binary = (gradient_norm > text_threshold).astype(np.float32)
+            adaptive_binary = (adaptive_thresh > 0).astype(np.float32)
             
-            # Combine: text is where we have both edges and variance
-            text_mask_roi = (edges_binary * variance_binary) > 0.3
+            # Text pixels: combine multiple indicators
+            # Text has: edges OR (high variance AND high contrast) OR strong gradient OR adaptive threshold
+            text_mask_roi = np.logical_or(
+                edges_binary > 0.5,
+                np.logical_and(variance_binary > 0.5, contrast_binary > 0.5)
+            )
+            text_mask_roi = np.logical_or(text_mask_roi, gradient_binary > 0.6)
+            text_mask_roi = np.logical_or(text_mask_roi, adaptive_binary > 0.5)
             
-            # Also include pixels that are very different from local mean (strong text)
-            contrast_binary = (local_contrast > text_threshold).astype(np.float32)
-            text_mask_roi = np.logical_or(text_mask_roi, contrast_binary > 0.5)
-            
-            # Dilate slightly to ensure we cover text completely
+            # Dilate to ensure complete coverage (but still precise)
             text_mask_roi_uint8 = (text_mask_roi.astype(np.uint8) * 255)
             kernel_small = cv2.getStructuringElement(cv2.MORPH_RECT, (2, 2))
-            text_mask_roi_uint8 = cv2.dilate(text_mask_roi_uint8, kernel_small, iterations=1)
+            text_mask_roi_uint8 = cv2.dilate(text_mask_roi_uint8, kernel_small, iterations=2)  # Slightly more dilation
             
             # Add to main mask
             mask[y_min:y_max, x_min:x_max] = np.maximum(
@@ -233,13 +244,84 @@ class MaskCreator:
         
         # Refine the precise mask - close small gaps but don't expand too much
         kernel_close = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))
-        mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel_close, iterations=1)
+        mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel_close, iterations=2)  # More closing for gaps
         
         # Remove very small isolated regions (noise)
         kernel_open = cv2.getStructuringElement(cv2.MORPH_RECT, (2, 2))
         mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel_open)
         
         return mask
+    
+    def detect_remaining_text(self, image: np.ndarray, original_mask: np.ndarray,
+                              sensitivity: float = 0.15) -> np.ndarray:
+        """
+        Detect any remaining text traces after inpainting.
+        This helps catch faint text that wasn't fully removed.
+        
+        Args:
+            image: Inpainted image
+            original_mask: Original mask used for inpainting
+            sensitivity: Sensitivity for detecting remaining text (0-1)
+            
+        Returns:
+            Binary mask of remaining text pixels
+        """
+        # Convert to grayscale if needed
+        if len(image.shape) == 3:
+            gray = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
+        else:
+            gray = image.copy()
+        
+        # Focus on areas where we previously masked (text regions)
+        # Expand original mask slightly to check surrounding areas
+        kernel_expand = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
+        expanded_mask = cv2.dilate(original_mask, kernel_expand, iterations=1)
+        
+        # Only check in expanded mask regions
+        check_region = (expanded_mask > 0).astype(np.float32)
+        
+        # Normalize
+        gray_norm = gray.astype(np.float32) / 255.0
+        
+        # Detect remaining text using similar methods
+        # Method 1: Edge detection
+        edges = cv2.Canny(gray, 20, 80)  # Lower thresholds for faint text
+        
+        # Method 2: Local variance in masked regions
+        kernel_size = 5
+        kernel = np.ones((kernel_size, kernel_size), np.float32) / (kernel_size * kernel_size)
+        local_mean = cv2.filter2D(gray_norm, -1, kernel)
+        local_variance = cv2.filter2D((gray_norm - local_mean)**2, -1, kernel)
+        
+        if local_variance.max() > 0:
+            variance_norm = local_variance / local_variance.max()
+        else:
+            variance_norm = local_variance
+        
+        # Method 3: Gradient magnitude
+        grad_x = cv2.Sobel(gray, cv2.CV_64F, 1, 0, ksize=3)
+        grad_y = cv2.Sobel(gray, cv2.CV_64F, 0, 1, ksize=3)
+        gradient_magnitude = np.sqrt(grad_x**2 + grad_y**2)
+        gradient_norm = gradient_magnitude / gradient_magnitude.max() if gradient_magnitude.max() > 0 else gradient_magnitude
+        
+        # Combine: remaining text has edges AND high variance in masked regions
+        edges_binary = (edges > 0).astype(np.float32) * check_region
+        variance_binary = (variance_norm > sensitivity).astype(np.float32) * check_region
+        gradient_binary = (gradient_norm > sensitivity * 1.5).astype(np.float32) * check_region
+        
+        # Text is where we have edges AND (variance OR gradient) in previously masked areas
+        remaining_text = np.logical_and(
+            edges_binary > 0.5,
+            np.logical_or(variance_binary > 0.5, gradient_binary > 0.5)
+        )
+        
+        remaining_mask = (remaining_text.astype(np.uint8) * 255)
+        
+        # Clean up: remove very small regions
+        kernel_open = cv2.getStructuringElement(cv2.MORPH_RECT, (2, 2))
+        remaining_mask = cv2.morphologyEx(remaining_mask, cv2.MORPH_OPEN, kernel_open)
+        
+        return remaining_mask
     
     def refine_mask(self, mask: np.ndarray, image: np.ndarray, is_precise: bool = False) -> np.ndarray:
         """

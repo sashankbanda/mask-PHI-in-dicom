@@ -210,6 +210,17 @@ class DICOMPHIAnonymizer:
         # Inpaint masked regions on original image (preserves original colors)
         inpainted = self.inpainter.inpaint(image, mask)
         
+        # Post-process to remove any remaining text traces
+        if config.CLEANUP_REMAINING_TEXT:
+            remaining_text_mask = self.mask_creator.detect_remaining_text(
+                inpainted, mask, config.CLEANUP_SENSITIVITY
+            )
+            
+            if np.sum(remaining_text_mask > 0) > 0:
+                logger.info(f"Found {np.sum(remaining_text_mask > 0)} remaining text pixels, cleaning up...")
+                # Inpaint remaining text with very conservative settings
+                inpainted = self.inpainter.inpaint(inpainted, remaining_text_mask)
+        
         return inpainted
     
     def process_folder(self, input_folder: str, output_folder: str):

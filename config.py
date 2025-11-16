@@ -163,7 +163,9 @@ INPAINT_METHOD = 'ns'  # 'telea' or 'ns' (Navier-Stokes) - 'ns' generally gives 
 INPAINT_RADIUS = 3  # Smaller radius to preserve medical scan data
 INPAINT_ITERATIONS = 1  # Single iteration to minimize interference
 USE_PRECISE_TEXT_MASK = True  # Only mask actual text pixels, not entire bounding boxes
-TEXT_PIXEL_THRESHOLD = 0.3  # Threshold for detecting text pixels (0-1, lower = more sensitive)
+TEXT_PIXEL_THRESHOLD = 0.2  # Lower threshold for more sensitive text detection
+CLEANUP_REMAINING_TEXT = True  # Post-process to remove any remaining text traces
+CLEANUP_SENSITIVITY = 0.15  # Sensitivity for detecting remaining text (0-1, lower = more sensitive)
 
 # Processing settings
 PROCESS_ALL_FRAMES = True  # For multi-frame DICOMs
