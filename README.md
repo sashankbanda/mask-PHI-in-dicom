@@ -78,6 +78,13 @@ Edit `config.py` to customize:
 5. **Inpainting**: Fills masked regions using inpainting algorithms to preserve image quality
 6. **Save DICOM**: Writes anonymized DICOM file with original metadata preserved
 
+📚 **For detailed documentation, see the [docs/](docs/) folder:**
+- **[How It Works](docs/HOW_IT_WORKS.md)** - Overview and high-level explanation
+- **[Process Guide](docs/PROCESS.md)** - Step-by-step user flow
+- **[Pipeline Details](docs/PIPELINE.md)** - What happens behind the scenes
+- **[Architecture](docs/ARCHITECTURE.md)** - Technical deep dive for engineers
+- **[Planning](docs/PLANNING.md)** - Roadmap and future improvements
+
 ## File Structure
 
 ```
