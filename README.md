@@ -68,6 +68,7 @@ Edit `config.py` to customize:
 - **INPAINT_METHOD**: Inpainting algorithm ('telea' or 'ns')
 - **INPAINT_RADIUS**: Inpainting radius
 - **OCR_LANGUAGES**: Languages for OCR (default: ['en'])
+- **OUTPUT_* FLAGS**: Enable/disable inpainted, solid mask, or blurred outputs (each saved in its own subfolder)
 
 ## How It Works
 

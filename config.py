@@ -167,6 +167,18 @@ TEXT_PIXEL_THRESHOLD = 0.2  # Lower threshold for more sensitive text detection
 CLEANUP_REMAINING_TEXT = True  # Post-process to remove any remaining text traces
 CLEANUP_SENSITIVITY = 0.15  # Sensitivity for detecting remaining text (0-1, lower = more sensitive)
 
+# Output versions
+OUTPUT_INPAINTED = True  # Save inpainted version
+OUTPUT_SOLID_MASK = True  # Save solid-color masked version
+OUTPUT_BLURRED = True  # Save blurred version
+
+OUTPUT_DIR_INPAINTED = "inpainted"
+OUTPUT_DIR_SOLID_MASK = "masked"
+OUTPUT_DIR_BLURRED = "blurred"
+
+MASK_FILL_VALUE = 0  # Fill value (0-255) for solid mask version
+BLUR_KERNEL_SIZE = 11  # Gaussian blur kernel size (must be odd)
+
 # Processing settings
 PROCESS_ALL_FRAMES = True  # For multi-frame DICOMs
 VERBOSE = True  # Print progress messages
