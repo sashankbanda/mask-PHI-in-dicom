@@ -208,7 +208,7 @@ class DICOMPHIAnonymizer:
             logger.error(f"Error processing {input_path}: {str(e)}", exc_info=True)
             return False
     
-    def _process_single_frame(self, image: np.ndarray, frame_name: str = "") -> np.ndarray:
+    def _process_single_frame(self, image: np.ndarray, frame_name: str = "") -> tuple[np.ndarray, np.ndarray, list]:
         """
         Process a single frame/image.
         Uses dual-pass detection: tries original, then inverted if needed for better OCR.
@@ -231,9 +231,11 @@ class DICOMPHIAnonymizer:
             line_tolerance=config.LINE_TOLERANCE
         )
         
+        empty_mask = np.zeros(image.shape[:2], dtype=np.uint8)
+        
         if not phi_detections:
             logger.debug("No PHI text detected in this frame")
-            return image
+            return image, empty_mask, []
         
         logger.info(f"Found {len(phi_detections)} PHI text region(s)")
         
@@ -252,7 +254,9 @@ class DICOMPHIAnonymizer:
         # Check if mask is empty
         if np.sum(mask > 0) == 0:
             logger.debug("Mask is empty, returning original image")
-            return image
+            return image, empty_mask, phi_detections
+        
+        combined_mask = mask.copy()
         
         # Inpaint masked regions on original image (preserves original colors)
         inpainted = self.inpainter.inpaint(image, mask)
@@ -268,14 +272,10 @@ class DICOMPHIAnonymizer:
                 logger.info(f"Found {np.sum(remaining_text_mask > 0)} remaining text pixels, cleaning up...")
                 # Inpaint remaining text with very conservative settings
                 inpainted = self.inpainter.inpaint(inpainted, remaining_text_mask)
+                combined_mask = np.maximum(combined_mask, remaining_text_mask)
         
         # Generate debug previews if enabled
         if config.DEBUG_MODE and self.debug_visualizer is not None:
-            # Combine original mask with remaining text mask for visualization
-            combined_mask = mask.copy()
-            if remaining_text_mask is not None and np.sum(remaining_text_mask > 0) > 0:
-                combined_mask = np.maximum(combined_mask, remaining_text_mask)
-            
             self.debug_visualizer.create_preview_images(
                 image,
                 phi_detections,
