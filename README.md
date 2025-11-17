@@ -69,6 +69,7 @@ Edit `config.py` to customize:
 - **INPAINT_RADIUS**: Inpainting radius
 - **OCR_LANGUAGES**: Languages for OCR (default: ['en'])
 - **OUTPUT_* FLAGS**: Enable/disable inpainted, solid mask, or blurred outputs (each saved in its own subfolder)
+- **BLUR SETTINGS**: `BLUR_KERNEL_SIZE` (odd int) and `BLUR_SIGMA` (higher = stronger blur)
 
 ## How It Works
 

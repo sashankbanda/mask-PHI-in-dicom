@@ -80,6 +80,7 @@ class DICOMPHIAnonymizer:
         self.enabled_outputs = {name for name, info in self.output_settings.items() if info['enabled']}
         self.mask_fill_value = int(np.clip(config.MASK_FILL_VALUE, 0, 255))
         self.blur_kernel_size = config.BLUR_KERNEL_SIZE if config.BLUR_KERNEL_SIZE % 2 == 1 else config.BLUR_KERNEL_SIZE + 1
+        self.blur_sigma = max(0, config.BLUR_SIGMA)
         
         # Initialize debug visualizer if enabled
         self.debug_visualizer = None
@@ -341,7 +342,11 @@ class DICOMPHIAnonymizer:
         result = image.copy()
         if np.sum(mask > 0) == 0:
             return result
-        blurred = cv2.GaussianBlur(image, (self.blur_kernel_size, self.blur_kernel_size), 0)
+        blurred = cv2.GaussianBlur(
+            image,
+            (self.blur_kernel_size, self.blur_kernel_size),
+            self.blur_sigma
+        )
         mask_binary = mask > 0
         if len(result.shape) == 2:
             result[mask_binary] = blurred[mask_binary]

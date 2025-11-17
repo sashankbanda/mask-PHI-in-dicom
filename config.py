@@ -147,7 +147,7 @@ PHI_KEYWORDS = [
 
 # OCR settings
 OCR_LANGUAGES = ['en']  # Add more languages if needed
-OCR_GPU = False  # Set to True if you have GPU support
+OCR_GPU = True  # Set to True if you have GPU support
 
 # Text detection settings
 TEXT_CONFIDENCE_THRESHOLD = 0.2  # Very low threshold to catch faint/partial text
@@ -178,6 +178,7 @@ OUTPUT_DIR_BLURRED = "blurred"
 
 MASK_FILL_VALUE = 0  # Fill value (0-255) for solid mask version
 BLUR_KERNEL_SIZE = 11  # Gaussian blur kernel size (must be odd)
+BLUR_SIGMA = 3  # Gaussian blur sigma (0 = auto). Increase for stronger blur
 
 # Processing settings
 PROCESS_ALL_FRAMES = True  # For multi-frame DICOMs
