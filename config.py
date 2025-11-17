@@ -148,6 +148,13 @@ PHI_KEYWORDS = [
 # OCR settings
 OCR_LANGUAGES = ['en']  # Add more languages if needed
 OCR_GPU = True  # Set to True if you have GPU support
+USE_OCR_PREPROCESSING = True  # Try enhanced versions of the image for low-quality scans
+OCR_PREPROCESS_VARIANTS = 3  # Max number of preprocessed variants to try
+CLAHE_CLIP_LIMIT = 2.0
+CLAHE_TILE_GRID = 8
+SHARPEN_SIGMA = 1.0
+SHARPEN_AMOUNT = 0.6
+GAMMA_CORRECTION = 0.85
 
 # Text detection settings
 TEXT_CONFIDENCE_THRESHOLD = 0.2  # Very low threshold to catch faint/partial text

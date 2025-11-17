@@ -27,7 +27,7 @@ class TextDetector:
         """
         self.phi_keywords = [kw.lower() for kw in phi_keywords]
         self.confidence_threshold = confidence_threshold
-        self.reader = easyocr.Reader(languages, gpu=False)
+        self.reader = easyocr.Reader(languages, gpu=config.OCR_GPU)
         logger.info("Initialized EasyOCR reader")
     
     def detect_text(self, image: np.ndarray) -> List[Dict]:
@@ -46,19 +46,37 @@ class TextDetector:
         else:
             image_rgb = image.copy()
         
-        # Run OCR
-        results = self.reader.readtext(image_rgb)
+        images_to_read = [("original", image_rgb)]
+        if config.USE_OCR_PREPROCESSING:
+            variants = self._generate_preprocessed_images(image_rgb)
+            max_variants = max(0, config.OCR_PREPROCESS_VARIANTS)
+            images_to_read.extend(variants[:max_variants])
         
         detections = []
-        for (bbox, text, confidence) in results:
-            if confidence >= self.confidence_threshold:
+        seen = set()
+        
+        for variant_name, variant_image in images_to_read:
+            results = self.reader.readtext(variant_image)
+            variant_count = 0
+            for (bbox, text, confidence) in results:
+                if confidence < self.confidence_threshold:
+                    continue
+                bbox_key = tuple((int(p[0]), int(p[1])) for p in bbox)
+                text_key = text.strip().lower()
+                dedup_key = (bbox_key, text_key)
+                if dedup_key in seen:
+                    continue
+                seen.add(dedup_key)
                 detections.append({
                     'bbox': bbox,
                     'text': text.strip(),
-                    'confidence': confidence
+                    'confidence': confidence,
+                    'variant': variant_name
                 })
+                variant_count += 1
+            logger.debug(f"OCR variant '{variant_name}' detected {variant_count} regions")
         
-        logger.debug(f"Detected {len(detections)} text regions")
+        logger.debug(f"Detected {len(detections)} total unique text regions")
         return detections
     
     def is_phi_related(self, text: str) -> bool:
@@ -190,6 +208,35 @@ class TextDetector:
         for detection in all_phi_detections:
             logger.debug(f"Found PHI text: '{detection['text']}' (confidence: {detection['confidence']:.2f})")
         return all_phi_detections
+    
+    def _generate_preprocessed_images(self, image_rgb: np.ndarray) -> List[Tuple[str, np.ndarray]]:
+        variants = []
+        gray = cv2.cvtColor(image_rgb, cv2.COLOR_RGB2GRAY)
+        
+        # CLAHE for contrast enhancement
+        clahe = cv2.createCLAHE(
+            clipLimit=max(0.1, config.CLAHE_CLIP_LIMIT),
+            tileGridSize=(config.CLAHE_TILE_GRID, config.CLAHE_TILE_GRID)
+        ).apply(gray)
+        variants.append(("clahe", cv2.cvtColor(clahe, cv2.COLOR_GRAY2RGB)))
+        
+        # Sharpening to emphasize edges
+        blur = cv2.GaussianBlur(gray, (0, 0), max(0.1, config.SHARPEN_SIGMA))
+        sharpened = cv2.addWeighted(
+            gray, 1 + config.SHARPEN_AMOUNT,
+            blur, -config.SHARPEN_AMOUNT,
+            0
+        )
+        sharpened = np.clip(sharpened, 0, 255).astype(np.uint8)
+        variants.append(("sharpen", cv2.cvtColor(sharpened, cv2.COLOR_GRAY2RGB)))
+        
+        # Gamma correction for brightness adjustments
+        gamma = max(0.1, config.GAMMA_CORRECTION)
+        gamma_corrected = np.power(gray / 255.0, gamma)
+        gamma_corrected = np.clip(gamma_corrected * 255, 0, 255).astype(np.uint8)
+        variants.append(("gamma", cv2.cvtColor(gamma_corrected, cv2.COLOR_GRAY2RGB)))
+        
+        return variants
     
     def _bboxes_overlap(self, bbox1: List[Tuple[int, int]], bbox2: List[Tuple[int, int]], threshold: float = 0.5) -> bool:
         """Check if two bounding boxes overlap significantly."""
