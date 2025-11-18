@@ -178,7 +178,7 @@ OUTPUT_DIR_BLURRED = "blurred"
 
 MASK_FILL_VALUE = 0  # Fill value (0-255) for solid mask version
 BLUR_KERNEL_SIZE = 11  # Gaussian blur kernel size (must be odd)
-BLUR_SIGMA = 10  # Gaussian blur sigma (0 = auto). Increase for stronger blur
+BLUR_SIGMA = 50  # Gaussian blur sigma (0 = auto). Increase for stronger blur
 
 # Processing settings
 PROCESS_ALL_FRAMES = True  # For multi-frame DICOMs
